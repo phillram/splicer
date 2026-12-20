@@ -241,6 +241,41 @@ def test_numbering_can_count_every_part(window):
     assert "disabled" in a.number_by_box.state()
 
 
+def test_closing_the_video_lets_go_of_the_file(window, tmp_path):
+    a = window
+    video = tmp_path / "copy.mkv"
+    video.write_bytes(MKV.read_bytes())
+    a.open_video(video)
+    wait(a, lambda: a.info is not None and not a.busy)
+    a.toggle_play()
+    pump(a, 0.5)
+    a.close_video()
+    assert a.info is None and not a.parts and a.file_label.cget("text") == "No video open"
+    assert "disabled" in a.close_btn.state() and "disabled" in a.splice_btn.state()
+    end = time.time() + 5  # the player lets go on its own thread
+    while True:
+        a.update()
+        try:
+            video.rename(tmp_path / "moved.mkv")  # Windows refuses while it's open
+            break
+        except PermissionError:
+            if time.time() > end:
+                raise
+            time.sleep(0.05)
+    a.open_video(tmp_path / "moved.mkv")  # and the window still opens videos after
+    wait(a, lambda: a.info is not None and not a.busy)
+    assert a.parts
+    assert not a.shown_messages
+
+
+def test_close_video_waits_while_splicing(window):
+    a = window
+    a.busy = "splicing"
+    a.close_video()
+    assert a.info is not None
+    a.busy = ""
+
+
 def test_sound_only_from_a_video_with_cover_art(window, tmp_path):
     a = window
     a.open_video(FIXTURES / "withcover.mp4")

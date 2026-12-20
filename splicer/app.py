@@ -55,6 +55,7 @@ PART_COLUMNS = (  # id, heading, width, anchor, stretch
 )
 
 SHORTCUTS = (  # keys, what they do; then what the mouse does
+    ("Ctrl+O Ctrl+W", "Open / close a video"),
     ("Space", "Play / pause"),
     ("← →", "Back / forward 5 seconds"),
     (", .", "One frame back / forward"),
@@ -632,6 +633,10 @@ class App(BaseTk):
         recent = ttk.Menubutton(row, text="Recent", menu=self.recent_menu)
         recent.pack(side="left", padx=(6, 0))
         tip(recent, "Videos you opened lately.")
+        self.close_btn = tip(ttk.Button(row, text="Close video", command=self.close_video),
+                             "Close the video (Ctrl+W) so Splicer lets go of the file: then "
+                             "it can be moved or deleted. Its parts are kept for next time.")
+        self.close_btn.pack(side="left", padx=(6, 0))
         tip(ttk.Button(row, text="Keyboard shortcuts", command=self.show_shortcuts),
             "The keys, and what the mouse does on the timeline.").pack(side="right")
         names = ttk.Frame(row, style="Bar.TFrame")
@@ -979,6 +984,7 @@ class App(BaseTk):
 
     def _bind_keys(self):
         self.bind_all("<Control-o>", lambda e: self._choose_file())
+        self.bind_all("<Control-w>", lambda e: self.close_video())
         for key in ("<Control-z>", "<Control-Z>"):
             self.bind_all(key, lambda e: self._undo_key(e, self.do_undo))
         for key in ("<Control-y>", "<Control-Y>", "<Control-Shift-z>", "<Control-Shift-Z>"):
@@ -1124,6 +1130,49 @@ class App(BaseTk):
                 self.events.put(("read_failed", load_id, f"{path.name}: {e!r}"))
 
         threading.Thread(target=work, daemon=True).start()
+        self._sync()
+
+    def close_video(self):
+        """Let go of the video: the player, the sound and the timeline's background
+        reading all close it, and the window goes back to how it starts."""
+        if self.busy == "splicing":
+            self.bell()
+            self.status.configure(text="Splicing: wait for it to finish, or Cancel it, "
+                                       "before closing the video.")
+            return
+        if not self.info and not self.busy:
+            return
+        name = self.info.path.name if self.info else self.file_label.cget("text")
+        if self.full_screen:
+            self.leave_full_screen()
+        self._save_project_now()
+        self._close_import()
+        self.load_id += 1        # anything still coming for this video is ignored
+        self.cancel.set()        # stops reading it, if it's still being read
+        if getattr(self, "wave_stop", None):
+            self.wave_stop.set()
+        self.player.unload()
+        self.busy = ""
+        self.progress.configure(value=0)
+        self.info, self.parts, self.track_use = None, [], {}
+        self.undo, self.redo, self.last_edit = [], [], None
+        self.shown_part = None
+        self.position = 0.0
+        self.playing = False
+        self.last_output = None
+        self.wave, self.wave_for = None, None
+        self.output_var.set("")
+        self.file_label.configure(text="No video open")
+        self.file_detail.configure(text="Drop a video here, or press Open video.")
+        self.title("Splicer")
+        self.video.configure(bg="black")
+        self.placeholder.configure(text="Click here to open a video, or drop one on the window.")
+        self.placeholder.place(relx=0.5, rely=0.5, anchor="center")
+        self._fill_subtitles()
+        self._refresh_all()
+        self._update_time()
+        self._update_transport()
+        self.status.configure(text=f"Closed {name}.")
         self._sync()
 
     def _loaded(self, info: Info):
@@ -2482,6 +2531,7 @@ class App(BaseTk):
                 state(w, idle and part is not None)
         for w in (self.output_entry, self.browse_btn, self.numbered_check):
             state(w, idle)
+        state(self.close_btn, loaded and idle or self.busy == "reading")
         self.save_as_box.state(["readonly", "!disabled"] if idle else ["disabled"])
         self.cut_mode_box.state(["readonly", "!disabled"] if idle else ["disabled"])
         numbering = idle and bool(self.numbered_var.get())
