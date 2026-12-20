@@ -255,16 +255,19 @@ def file_names(parts: list[Part], ext: str, numbered: bool,
     return names
 
 
-def made_up_title(stem: str, n: int) -> str:
-    """The name Splicer gives part n of a video when it has nothing better:
-    "Samurai Champloo - Part 1"."""
-    return f"{stem} - Part {n}" if stem else f"Part {n}"
+def made_up_title(stem: str, n: int, counted: bool = False) -> str:
+    """The name Splicer gives part n of a video when it has nothing better: the
+    video's name, "Samurai Champloo", or with counted, "Samurai Champloo - Part 1"."""
+    if not stem:
+        return f"Part {n}"
+    return f"{stem} - Part {n}" if counted else stem
 
 
 def is_made_up(title: str, stem: str) -> bool:
-    """Whether a part still has a name Splicer made up, so it follows the order. Plain
-    "Part 3" counts too: that's how names were made up before."""
-    return re.fullmatch(rf"(?:{re.escape(stem)} - )?Part \d+", title) is not None
+    """Whether a part still has a name Splicer made up, so it follows the order and
+    the setting. Plain "Part 3" counts too: that's how names were made up before."""
+    stem = re.escape(stem)
+    return re.fullmatch(rf"{stem}|(?:{stem} - )?Part \d+", title) is not None
 
 
 def parts_from_times(info: Info, found: list[tuple[float, str]], snap=None) -> list[Part]:
@@ -458,7 +461,7 @@ class App(BaseTk):
 
     # --- Settings ---
 
-    SETTING_TYPES = {"geometry": str, "numbered": bool, "number_by": str, "move_neighbor": bool, "volume": (int, float),
+    SETTING_TYPES = {"geometry": str, "numbered": bool, "number_by": str, "part_numbers": bool, "move_neighbor": bool, "volume": (int, float),
                      "end_mode": str, "save_as": str, "cut_mode": str, "last_dir": str,
                      "recent": list, "panes": list}
 
@@ -477,6 +480,7 @@ class App(BaseTk):
         self.settings["geometry"] = self.geometry()
         self.settings["numbered"] = bool(self.numbered_var.get())
         self.settings["number_by"] = self.number_by
+        self.settings["part_numbers"] = self._counted()
         self.settings["move_neighbor"] = bool(self.joined_var.get())
         self.settings.pop("joined", None)  # was on by default; editing one part moved another
         self.settings["volume"] = int(self.volume_var.get())
@@ -689,31 +693,44 @@ class App(BaseTk):
         self.save_as_var = tk.StringVar(value=SAVE_AS[self.save_as])
         self.save_as_box = ttk.Combobox(row, textvariable=self.save_as_var, state="readonly",
                                         width=11, values=list(SAVE_AS.values()))
-        self.save_as_box.pack(side="left")
+        self.save_as_box.pack(side="left", padx=(0, 16))
         self.save_as_box.bind("<<ComboboxSelected>>", lambda e: self._save_as_changed())
         tip(self.save_as_box, "Video: every checked track, in a file like the original.\n"
             "Sound only: just the first checked sound track, in its own kind of file "
             "(Opus as .opus, AAC as .m4a, MP3 as .mp3, FLAC as .flac, anything else as "
             ".mka), numbered as tracks of an album named after the video.")
+        # How the files are named, on a row of its own
+        names_row = ttk.Frame(top, style="Bar.TFrame")
+        names_row.pack(fill="x", pady=(6, 0))
+        ttk.Label(names_row, text="File names", style="Bar.TLabel").pack(side="left")
         self.numbered_var = tk.BooleanVar(value=self.settings.get("numbered", True))
         self.numbered_check = tip(
-            ttk.Checkbutton(row, text="Number the files", variable=self.numbered_var,
+            ttk.Checkbutton(names_row, text="Number the files", variable=self.numbered_var,
                             style="Bar.TCheckbutton", command=self._refresh_parts),
             "Start each file name with its place in the video: 01 - Name, 02 - Name…")
-        self.numbered_check.pack(side="left", padx=(12, 4))
+        self.numbered_check.pack(side="left", padx=(8, 4))
         self.number_by = self.settings.get("number_by", "checked")
         if self.number_by not in NUMBER_BY:
             self.number_by = "checked"
         self.number_by_var = tk.StringVar(value=NUMBER_BY[self.number_by])
         self.number_by_box = tip(
-            ttk.Combobox(row, textvariable=self.number_by_var, state="readonly", width=13,
+            ttk.Combobox(names_row, textvariable=self.number_by_var, state="readonly", width=13,
                          values=list(NUMBER_BY.values())),
             "Checked parts: only the checked parts are counted, so they're always "
             "01, 02, 03…\n"
             "All parts: every part in the list is counted, checked or not, so a part "
             "keeps the same number whichever others you save. Saving just one part "
             "again then replaces its earlier file.")
-        self.number_by_box.pack(side="left", padx=(0, 16))
+        self.number_by_box.pack(side="left", padx=(0, 12))
+        self.part_numbers_var = tk.BooleanVar(value=self.settings.get("part_numbers", False))
+        self.part_numbers_check = tip(
+            ttk.Checkbutton(names_row, text="Part numbers in names",
+                            variable=self.part_numbers_var,
+                            style="Bar.TCheckbutton", command=self._part_numbers_changed),
+            "For parts Splicer names itself (no chapter title, and not renamed by you): "
+            "\"Samurai Champloo - Part 1\" instead of just \"Samurai Champloo\". "
+            "Chapter titles and names you typed don't change.")
+        self.part_numbers_check.pack(side="left")
         self.number_by_box.bind("<<ComboboxSelected>>", lambda e: self._number_by_changed())
         self.splice_btn = tip(ttk.Button(row, text="Splice", style="Accent.TButton",
                                          command=self._splice),
@@ -1503,7 +1520,8 @@ class App(BaseTk):
                 start, end = self.snap(ch.start), self.snap(ch.end)
                 self.parts.append(Part(ch.title, start, end, use=end - start > EPS))
         else:
-            self.parts = [Part(made_up_title(info.path.stem, 1), 0.0, info.duration)]
+            self.parts = [Part(made_up_title(info.path.stem, 1, self._counted()), 0.0,
+                               info.duration)]
         self._sorted()
         self.shown_part = None
         self._refresh_parts()
@@ -1522,7 +1540,7 @@ class App(BaseTk):
         stem = self.info.path.stem if self.info else ""
         for n, part in enumerate(self.parts, 1):
             if is_made_up(part.title, stem):
-                part.title = made_up_title(stem, n)
+                part.title = made_up_title(stem, n, self._counted())
 
     def _changed(self, select: Part | None = None):
         """After any change to the parts: tidy, show, remember."""
@@ -2363,6 +2381,14 @@ class App(BaseTk):
 
     # --- Where the parts go ---
 
+    def _counted(self) -> bool:
+        """Whether made-up part names end in " - Part 1"."""
+        return bool(self.part_numbers_var.get())
+
+    def _part_numbers_changed(self):
+        if self.info and not self.busy:
+            self._changed()  # made-up names take the new form
+
     def _number_by_changed(self):
         label = self.number_by_var.get()
         self.number_by = next(k for k, v in NUMBER_BY.items() if v == label)
@@ -2542,7 +2568,8 @@ class App(BaseTk):
         for w in self.edit_widgets + getattr(self, "removed_widgets", []):
             if w.winfo_exists():
                 state(w, idle and part is not None)
-        for w in (self.output_entry, self.browse_btn, self.numbered_check):
+        for w in (self.output_entry, self.browse_btn, self.numbered_check,
+                  self.part_numbers_check):
             state(w, idle)
         state(self.close_btn, loaded and idle or self.busy == "reading")
         self.save_as_box.state(["readonly", "!disabled"] if idle else ["disabled"])
