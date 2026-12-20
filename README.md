@@ -34,6 +34,9 @@ python -m splicer
    chapters you get one part to split up.
 4. Pick where to save, and hit **Splice**.
 
+**Close video** (`Ctrl+W`) lets go of the video so you can move or delete it.
+Its parts are kept for the next time you open it.
+
 To change a part, select it and type new start and end times, or press
 **Use current time** (or `I` / `O`) while watching, or drag its edges on the
 timeline. **Add part**, **Split** and **Remove** do what they say. Uncheck a
@@ -103,6 +106,7 @@ own description has one, it's filled in for you.
 
 | Key | |
 |---|---|
+| Ctrl+O Ctrl+W | Open / close a video |
 | Space | Play / pause |
 | ← → | Back / forward 5 seconds |
 | , . | Back / forward one frame |
