@@ -32,7 +32,7 @@ python -m splicer
    defaults are already checked.
 3. On the **Parts** tab, fix up the parts. Chapters become parts; with no
    chapters you get one part to split up. Parts without a chapter name are
-   called after the video, like `Samurai Champloo - Part 1`. Type in **Name**
+   called after the video, like `Samurai Champloo`. Type in **Name**
    to rename a part: that changes both its file name and the title inside the
    file.
 4. Pick where to save, and hit **Splice**.
@@ -100,6 +100,16 @@ own description has one, it's filled in for you.
   saving, 01, 02, 03…. **All parts** gives each part its place in the whole list,
   so saving just the fourth part again still makes `04 - …` and replaces the
   file from before.
+- **Part numbers in names** adds ` - Part 1`, ` - Part 2`… to the parts Splicer
+  names after the video. It's off by default. Chapter titles and names you
+  typed don't change. For a video without chapters, the file names come out as:
+
+  | Number the files | Part numbers in names | File |
+  |---|---|---|
+  | ☑ (default) | ☐ (default) | `01 - Samurai Champloo.mkv` |
+  | ☑ | ☑ | `01 - Samurai Champloo - Part 1.mkv` |
+  | ☐ | ☑ | `Samurai Champloo - Part 1.mkv` |
+  | ☐ | ☐ | `Samurai Champloo.mkv`, `Samurai Champloo (2).mkv`… |
 - A part that spans several of the original chapters keeps them.
 - **Save as: Sound only** saves just the audio, untouched (`.opus`, `.m4a`,
   `.mp3`, `.flac` and so on), numbered like album tracks.

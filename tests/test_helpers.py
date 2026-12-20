@@ -64,11 +64,15 @@ def test_file_names_width_grows():
 
 def test_made_up_names_use_the_video_name():
     stem = "Samurai Champloo (2004) [1080p] - S01E01"  # brackets and dots aren't patterns
-    assert made_up_title(stem, 1) == "Samurai Champloo (2004) [1080p] - S01E01 - Part 1"
-    assert is_made_up(made_up_title(stem, 12), stem)
+    assert made_up_title(stem, 1) == stem
+    assert made_up_title(stem, 1, counted=True) == f"{stem} - Part 1"
+    assert made_up_title("", 2) == "Part 2"
+    assert is_made_up(stem, stem)
+    assert is_made_up(made_up_title(stem, 12, counted=True), stem)
     assert is_made_up("Part 3", stem)  # how names were made up before
     assert not is_made_up("Opening", stem)
     assert not is_made_up(f"{stem} - Part 1 extended", stem)
+    assert not is_made_up(f"{stem} extended", stem)
     assert not is_made_up("Other video - Part 1", stem)
 
 

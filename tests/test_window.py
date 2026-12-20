@@ -280,16 +280,31 @@ def test_a_video_without_chapters_names_its_parts_after_itself(window):
     a = window
     a.open_video(FIXTURES / "plain.mp4")
     wait(a, lambda: a.info is not None and not a.busy)
-    assert [p.title for p in a.parts] == ["plain - Part 1"]
+    assert not a.part_numbers_var.get()  # the default: just the video's name
+    assert [p.title for p in a.parts] == ["plain"]
     a._select(a.parts[0])
-    assert "Saved as 01 - plain - Part 1.mp4" in a.length_label.cget("text")
+    assert "Saved as 01 - plain.mp4" in a.length_label.cget("text")
     a._split_part()
+    assert [p.title for p in a.parts] == ["plain", "plain"]
+    assert list(a._names().values()) == ["01 - plain.mp4", "02 - plain.mp4"]
+
+    a.part_numbers_var.set(True)
+    a._part_numbers_changed()
     assert [p.title for p in a.parts] == ["plain - Part 1", "plain - Part 2"]
+    a.numbered_var.set(False)
+    a._refresh_parts()
+    assert list(a._names().values()) == ["plain - Part 1.mp4", "plain - Part 2.mp4"]
+
     a.parts[1].title = "Ending"   # a name you typed stays as it is
     a._add_part()
     assert len(a.parts) == 3 and sum(p.title == "Ending" for p in a.parts) == 1
     for n, p in enumerate(a.parts, 1):  # made-up names follow the order
         assert p.title in ("Ending", f"plain - Part {n}")
+    a.part_numbers_var.set(False)
+    a._part_numbers_changed()
+    assert sorted(p.title for p in a.parts) == ["Ending", "plain", "plain"]
+    appmod.App._save(a)  # the fixture stubs _save; settings go to a temporary file
+    assert a.settings["part_numbers"] is False
 
 
 def test_sound_only_from_a_video_with_cover_art(window, tmp_path):
