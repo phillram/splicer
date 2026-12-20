@@ -31,7 +31,10 @@ python -m splicer
 2. On the **Tracks** tab, check the audio and subtitle tracks you want. The
    defaults are already checked.
 3. On the **Parts** tab, fix up the parts. Chapters become parts; with no
-   chapters you get one part to split up.
+   chapters you get one part to split up. Parts without a chapter name are
+   called after the video, like `Samurai Champloo - Part 1`. Type in **Name**
+   to rename a part: that changes both its file name and the title inside the
+   file.
 4. Pick where to save, and hit **Splice**.
 
 **Close video** (`Ctrl+W`) lets go of the video so you can move or delete it.

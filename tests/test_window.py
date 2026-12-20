@@ -276,6 +276,22 @@ def test_close_video_waits_while_splicing(window):
     a.busy = ""
 
 
+def test_a_video_without_chapters_names_its_parts_after_itself(window):
+    a = window
+    a.open_video(FIXTURES / "plain.mp4")
+    wait(a, lambda: a.info is not None and not a.busy)
+    assert [p.title for p in a.parts] == ["plain - Part 1"]
+    a._select(a.parts[0])
+    assert "Saved as 01 - plain - Part 1.mp4" in a.length_label.cget("text")
+    a._split_part()
+    assert [p.title for p in a.parts] == ["plain - Part 1", "plain - Part 2"]
+    a.parts[1].title = "Ending"   # a name you typed stays as it is
+    a._add_part()
+    assert len(a.parts) == 3 and sum(p.title == "Ending" for p in a.parts) == 1
+    for n, p in enumerate(a.parts, 1):  # made-up names follow the order
+        assert p.title in ("Ending", f"plain - Part {n}")
+
+
 def test_sound_only_from_a_video_with_cover_art(window, tmp_path):
     a = window
     a.open_video(FIXTURES / "withcover.mp4")
