@@ -36,6 +36,20 @@ def test_file_names_numbered_and_unchecked_skipped():
         "01 - Saria’s Song.mkv", None, "02 - Song Of Time.mkv"]
 
 
+def test_file_names_counting_all_parts_keeps_each_place():
+    parts = [Part("Saria’s Song", 0, 1, use=False), Part("Zelda’s Lullaby", 1, 2, use=False),
+             Part("Epona’s Song", 2, 3, use=False), Part("Song Of Time", 3, 4)]
+    assert file_names(parts, ".mkv", numbered=True)[parts[3]] == "01 - Song Of Time.mkv"
+    names = file_names(parts, ".mkv", numbered=True, count_all=True)
+    assert [names.get(p) for p in parts] == [None, None, None, "04 - Song Of Time.mkv"]
+
+
+def test_file_names_counting_all_parts_sets_the_width():
+    parts = [Part(f"P{n}", n, n + 1, use=n == 0) for n in range(120)]
+    assert file_names(parts, ".mkv", numbered=True)[parts[0]] == "01 - P0.mkv"
+    assert file_names(parts, ".mkv", numbered=True, count_all=True)[parts[0]] == "001 - P0.mkv"
+
+
 def test_file_names_clash():
     parts = [Part("Intro", 0, 1), Part("intro", 1, 2), Part("Intro", 2, 3)]
     assert list(file_names(parts, ".mp4", numbered=False).values()) == [

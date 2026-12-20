@@ -43,6 +43,7 @@ RECENT_LIMIT = 12
 END_MODES = {"stop": "Stop", "loop": "Loop the part", "continue": "Keep playing"}
 CUT_MODES = {"keyframes": "On keyframes (lossless)", "anywhere": "Anywhere (re-encodes near cuts)"}
 SAVE_AS = {"video": "Video", "sound": "Sound only"}
+NUMBER_BY = {"checked": "Checked parts", "all": "All parts"}
 
 PART_COLUMNS = (  # id, heading, width, anchor, stretch
     ("use", "", 34, "center", False),
@@ -225,13 +226,24 @@ def fmt_size(n: float) -> str:
     return ""
 
 
-def file_names(parts: list[Part], ext: str, numbered: bool) -> dict[Part, str]:
+def part_numbers(parts: list[Part], count_all: bool = False) -> tuple[dict[Part, int], int]:
+    """Each checked part's number, and how many there are to count. Counting only
+    the checked parts gives 1, 2, 3…; counting all of them gives each part its place
+    in the whole list, so a part keeps its number whichever others are checked."""
+    if count_all:
+        return {p: n for n, p in enumerate(parts, 1) if p.use}, len(parts)
+    used = [p for p in parts if p.use]
+    return {p: n for n, p in enumerate(used, 1)}, len(used)
+
+
+def file_names(parts: list[Part], ext: str, numbered: bool,
+               count_all: bool = False) -> dict[Part, str]:
     """The file each checked part becomes: "01 - Title.mkv", or "Title.mkv".
     Names that would clash get " (2)", " (3)"…"""
-    used = [p for p in parts if p.use]
-    width = max(2, len(str(len(used))))
+    numbers, total = part_numbers(parts, count_all)
+    width = max(2, len(str(total)))
     names, taken = {}, set()
-    for n, part in enumerate(used, 1):
+    for part, n in numbers.items():
         stem = engine.safe_name(part.title)
         if numbered:
             stem = f"{n:0{width}} - {stem}"
@@ -434,7 +446,7 @@ class App(BaseTk):
 
     # --- Settings ---
 
-    SETTING_TYPES = {"geometry": str, "numbered": bool, "move_neighbor": bool, "volume": (int, float),
+    SETTING_TYPES = {"geometry": str, "numbered": bool, "number_by": str, "move_neighbor": bool, "volume": (int, float),
                      "end_mode": str, "save_as": str, "cut_mode": str, "last_dir": str,
                      "recent": list, "panes": list}
 
@@ -452,6 +464,7 @@ class App(BaseTk):
     def _save(self):
         self.settings["geometry"] = self.geometry()
         self.settings["numbered"] = bool(self.numbered_var.get())
+        self.settings["number_by"] = self.number_by
         self.settings["move_neighbor"] = bool(self.joined_var.get())
         self.settings.pop("joined", None)  # was on by default; editing one part moved another
         self.settings["volume"] = int(self.volume_var.get())
@@ -671,7 +684,21 @@ class App(BaseTk):
             ttk.Checkbutton(row, text="Number the files", variable=self.numbered_var,
                             style="Bar.TCheckbutton", command=self._refresh_parts),
             "Start each file name with its place in the video: 01 - Name, 02 - Name…")
-        self.numbered_check.pack(side="left", padx=(12, 16))
+        self.numbered_check.pack(side="left", padx=(12, 4))
+        self.number_by = self.settings.get("number_by", "checked")
+        if self.number_by not in NUMBER_BY:
+            self.number_by = "checked"
+        self.number_by_var = tk.StringVar(value=NUMBER_BY[self.number_by])
+        self.number_by_box = tip(
+            ttk.Combobox(row, textvariable=self.number_by_var, state="readonly", width=13,
+                         values=list(NUMBER_BY.values())),
+            "Checked parts: only the checked parts are counted, so they're always "
+            "01, 02, 03…\n"
+            "All parts: every part in the list is counted, checked or not, so a part "
+            "keeps the same number whichever others you save. Saving just one part "
+            "again then replaces its earlier file.")
+        self.number_by_box.pack(side="left", padx=(0, 16))
+        self.number_by_box.bind("<<ComboboxSelected>>", lambda e: self._number_by_changed())
         self.splice_btn = tip(ttk.Button(row, text="Splice", style="Accent.TButton",
                                          command=self._splice),
                               "Write each checked part to its own file. Nothing is "
@@ -1448,18 +1475,16 @@ class App(BaseTk):
         focused = self._current()
         self.tree.delete(*self.tree.get_children())
         names = self._names()
-        width = max(2, len(str(sum(p.use for p in self.parts))))
-        n = 0
+        numbers, total = part_numbers(self.parts, self.number_by == "all")
+        width = max(2, len(str(total)))
         for i, part in enumerate(self.parts):
             part.iid = f"p{i}"
-            if part.use:
-                n += 1
             tags = () if part.use else ("off",)
             if part.length <= EPS:
                 tags = ("empty",)
             self.tree.insert("", "end", iid=part.iid, tags=tags, values=(
                 CHECKED if part.use else UNCHECKED,
-                f"{n:0{width}}" if part.use else "",
+                f"{numbers[part]:0{width}}" if part.use else "",
                 part.title, fmt_time(part.start), fmt_time(part.end), fmt_time(part.length)))
         if keep:
             self.tree.selection_set([p.iid for p in keep if p in self.parts])
@@ -1495,7 +1520,8 @@ class App(BaseTk):
         return self.info.path.suffix.lower()
 
     def _names(self) -> dict[Part, str]:
-        return file_names(self.parts, self._ext(), bool(self.numbered_var.get()))
+        return file_names(self.parts, self._ext(), bool(self.numbered_var.get()),
+                          self.number_by == "all")
 
     def _selected_parts(self) -> list[Part]:
         wanted = set(self.tree.selection())
@@ -2275,6 +2301,11 @@ class App(BaseTk):
 
     # --- Where the parts go ---
 
+    def _number_by_changed(self):
+        label = self.number_by_var.get()
+        self.number_by = next(k for k, v in NUMBER_BY.items() if v == label)
+        self._refresh_parts()
+
     def _save_as_changed(self):
         label = self.save_as_var.get()
         self.save_as = next(k for k, v in SAVE_AS.items() if v == label)
@@ -2372,10 +2403,11 @@ class App(BaseTk):
         self.status.configure(text=f"Splicing 1 of {len(jobs)}…")
         self._sync()
         album = info.path.stem
+        numbers, count = part_numbers(self.parts, self.number_by == "all")
         jobs = [(p.title, p.start, p.end, dest,
-                 {"track": f"{n}/{len(jobs)}", "album": album}
+                 {"track": f"{numbers[p]}/{count}", "album": album}
                  if self.save_as == "sound" else {}, [tuple(r) for r in p.removed], p.length)
-                for n, (p, dest) in enumerate(jobs, 1)]
+                for p, dest in jobs]
 
         exact = self.anywhere and self.save_as == "video"
 
@@ -2452,6 +2484,8 @@ class App(BaseTk):
             state(w, idle)
         self.save_as_box.state(["readonly", "!disabled"] if idle else ["disabled"])
         self.cut_mode_box.state(["readonly", "!disabled"] if idle else ["disabled"])
+        numbering = idle and bool(self.numbered_var.get())
+        self.number_by_box.state(["readonly", "!disabled"] if numbering else ["disabled"])
         for w in self.transport + self.zoom_buttons:
             state(w, loaded)
         has_picture = loaded and self.info.has_video

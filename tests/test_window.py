@@ -222,6 +222,25 @@ def test_the_file_name_follows_the_settings(window):
     assert "not saved" in a.length_label.cget("text")
 
 
+def test_numbering_can_count_every_part(window):
+    a = window
+    assert a.number_by == "checked"  # the default
+    for p in a.parts:
+        p.use = p is a.parts[1]
+    a._refresh_parts()
+    a._select(a.parts[1])
+    assert "Saved as 01 - " in a.length_label.cget("text")
+    a.number_by_var.set(appmod.NUMBER_BY["all"])
+    a._number_by_changed()
+    assert "Saved as 02 - " in a.length_label.cget("text")
+    assert a.tree.item(a.parts[1].iid, "values")[1] == "02"
+    appmod.App._save(a)  # the fixture stubs _save; settings go to a temporary file
+    assert a.settings["number_by"] == "all"
+    a.numbered_var.set(False)
+    a._refresh_parts()
+    assert "disabled" in a.number_by_box.state()
+
+
 def test_sound_only_from_a_video_with_cover_art(window, tmp_path):
     a = window
     a.open_video(FIXTURES / "withcover.mp4")
