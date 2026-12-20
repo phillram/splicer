@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 
 from splicer import engine
-from splicer.app import Part, file_names, fmt_time, parse_time, parts_from_times
+from splicer.app import (Part, file_names, fmt_time, is_made_up, made_up_title, parse_time,
+                         parts_from_times)
 
 
 @pytest.mark.parametrize("text, seconds", [
@@ -59,6 +60,16 @@ def test_file_names_clash():
 def test_file_names_width_grows():
     parts = [Part(f"P{n}", n, n + 1) for n in range(120)]
     assert file_names(parts, ".mkv", numbered=True)[parts[0]] == "001 - P0.mkv"
+
+
+def test_made_up_names_use_the_video_name():
+    stem = "Samurai Champloo (2004) [1080p] - S01E01"  # brackets and dots aren't patterns
+    assert made_up_title(stem, 1) == "Samurai Champloo (2004) [1080p] - S01E01 - Part 1"
+    assert is_made_up(made_up_title(stem, 12), stem)
+    assert is_made_up("Part 3", stem)  # how names were made up before
+    assert not is_made_up("Opening", stem)
+    assert not is_made_up(f"{stem} - Part 1 extended", stem)
+    assert not is_made_up("Other video - Part 1", stem)
 
 
 def test_parts_from_times():

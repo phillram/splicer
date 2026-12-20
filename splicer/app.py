@@ -35,7 +35,6 @@ FG, MUTED, ACCENT = "#e6e6e6", "#9a9ca3", "#5865f2"
 GOOD, WARN, BAD = "#3ba55d", "#faa61a", "#ed4245"
 
 CHECKED, UNCHECKED = "☑", "☐"
-DEFAULT_NAME = re.compile(r"Part \d+")
 SYMBOLS = ("Segoe UI Symbol", 11)
 UNDO_LIMIT = 200
 RECENT_LIMIT = 12
@@ -254,6 +253,18 @@ def file_names(parts: list[Part], ext: str, numbered: bool,
         taken.add(name.lower())
         names[part] = name + ext
     return names
+
+
+def made_up_title(stem: str, n: int) -> str:
+    """The name Splicer gives part n of a video when it has nothing better:
+    "Samurai Champloo - Part 1"."""
+    return f"{stem} - Part {n}" if stem else f"Part {n}"
+
+
+def is_made_up(title: str, stem: str) -> bool:
+    """Whether a part still has a name Splicer made up, so it follows the order. Plain
+    "Part 3" counts too: that's how names were made up before."""
+    return re.fullmatch(rf"(?:{re.escape(stem)} - )?Part \d+", title) is not None
 
 
 def parts_from_times(info: Info, found: list[tuple[float, str]], snap=None) -> list[Part]:
@@ -1492,7 +1503,7 @@ class App(BaseTk):
                 start, end = self.snap(ch.start), self.snap(ch.end)
                 self.parts.append(Part(ch.title, start, end, use=end - start > EPS))
         else:
-            self.parts = [Part("Part 1", 0.0, info.duration)]
+            self.parts = [Part(made_up_title(info.path.stem, 1), 0.0, info.duration)]
         self._sorted()
         self.shown_part = None
         self._refresh_parts()
@@ -1506,10 +1517,12 @@ class App(BaseTk):
         for part in self.parts:
             tidy_removed(part)
         self.parts.sort(key=lambda p: (p.start, p.end))
-        # Names Splicer made up ("Part 3") follow the order; names you typed don't change
+        # Names Splicer made up ("Video - Part 3") follow the order; names you typed
+        # don't change
+        stem = self.info.path.stem if self.info else ""
         for n, part in enumerate(self.parts, 1):
-            if DEFAULT_NAME.fullmatch(part.title):
-                part.title = f"Part {n}"
+            if is_made_up(part.title, stem):
+                part.title = made_up_title(stem, n)
 
     def _changed(self, select: Part | None = None):
         """After any change to the parts: tidy, show, remember."""
@@ -1666,7 +1679,7 @@ class App(BaseTk):
             self.bell()
             return
         self._remember()
-        title = "Part 0" if DEFAULT_NAME.fullmatch(part.title) else f"{part.title} (2)"
+        title = "Part 0" if is_made_up(part.title, info.path.stem) else f"{part.title} (2)"
         second = Part(title, at, part.end, part.use,
                       [list(r) for r in part.removed if r[0] >= at - EPS])
         part.removed = [r for r in part.removed if r[1] <= at + EPS]
