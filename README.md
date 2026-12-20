@@ -89,7 +89,11 @@ own description has one, it's filled in for you.
 ### Saving
 
 - Parts go in a folder named after the video unless you pick another.
-- **Number the files** gives you `01 - Intro.mkv`, `02 - …`.
+- **Number the files** gives you `01 - Intro.mkv`, `02 - …`. Beside it, choose
+  what's counted. **Checked parts** (the default) numbers just the parts you're
+  saving, 01, 02, 03…. **All parts** gives each part its place in the whole list,
+  so saving just the fourth part again still makes `04 - …` and replaces the
+  file from before.
 - A part that spans several of the original chapters keeps them.
 - **Save as: Sound only** saves just the audio, untouched (`.opus`, `.m4a`,
   `.mp3`, `.flac` and so on), numbered like album tracks.
